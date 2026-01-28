@@ -1,0 +1,73 @@
+// --- Three.js Setup ---
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+
+// --- Particle System ---
+const particleCount = 5000;
+const geometry = new THREE.BufferGeometry();
+const positions = new Float32Array(particleCount * 3);
+const colors = new Float32Array(particleCount * 3);
+
+
+// Initialize particles in a random cloud
+for (let i = 0; i < particleCount * 3; i++) {
+    positions[i] = (Math.random() - 0.5) * 10;
+}
+
+
+geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+const material = new THREE.PointsMaterial({ size: 0.05, vertexColors: true, transparent: true });
+const particleSystem = new THREE.Points(geometry, material);
+scene.add(particleSystem);
+
+
+// --- MediaPipe Hand Tracking ---
+const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+
+
+const video = document.createElement('video');
+const cameraUtils = new Camera(video, {
+    onFrame: async () => { await hands.send({image: video}); },
+    width: 640, height: 480
+});
+cameraUtils.start();
+
+
+// --- Gesture Logic ---
+hands.onResults((results) => {
+    if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        const hand = results.multiHandLandmarks[0];
+        
+        // Calculate "Pinch" distance (Thumb tip to Index tip)
+        const dx = hand[4].x - hand[8].x;
+        const dy = hand[4].y - hand[8].y;
+        const distance = Math.sqrt(dx*dx + dy*dy);
+
+
+        // Map distance to particle expansion
+        updateParticleBehavior(distance, hand[9]); // hand[9] is middle of palm
+    }
+});
+
+
+function updateParticleBehavior(dist, center) {
+    const posAttr = geometry.attributes.position;
+    for (let i = 0; i < particleCount; i++) {
+        // 1. Move towards a specific shape (Lerp)
+        // 2. Scale based on 'dist'
+        // 3. Change color based on hand height (center.y)
+    }
+    posAttr.needsUpdate = true;
+}
+
+
+function animate() {
+    requestAnimationFrame(animate);
+    renderer.render(scene, camera);
+}
+animate();
